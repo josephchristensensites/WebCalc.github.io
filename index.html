@@ -599,11 +599,11 @@ createPdfBtn.addEventListener('click', async ()=>{
     // Prepare lead payload helper
     async function sendLeadToZapier(payload){
       try{
-        const WEBHOOK = 'https://hooks.zapier.com/hooks/catch/25738213/uahtlc5/';
+        const WEBHOOK = 'https://hooks.zapier.com/hooks/';
         // Send as form-encoded to avoid CORS preflight stripping the body in some browsers
         const params = new URLSearchParams();
         Object.keys(payload||{}).forEach(k=>{
-          const v = payload[k]===undefined||payload[k]===null? '': String(payload[k]);
+          const v = payload[k]===undefined||payload[k]===null? '': String();
           params.append(k, v);
         });
         const resp = await fetch(WEBHOOK, {
