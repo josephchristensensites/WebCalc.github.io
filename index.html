@@ -1,0 +1,715 @@
+
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Instant Quote â€” PDF Export</title>
+<script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<link href="https://db.onlinewebfonts.com/c/757ff6da05e4f945c71c9751b485a9ad?family=Aeonik+Medium" rel="stylesheet">
+<link href="https://db.onlinewebfonts.com/c/8f2a9d487bbbc60974cd132fc3a63862?family=Aeonik+Regular" rel="stylesheet">
+<style>
+  /* reuse calculator styles (compact) */
+  body{font-family:"Aeonik Regular",Arial,Helvetica,sans-serif;margin:0;background:#fff;color:#0f172a}
+  .shell{max-width:980px;margin:20px auto;padding:10px}
+  .box{border:1px solid #e5e7eb;border-radius:12px;overflow:hidden}
+  .hero{padding:16px;border-bottom:1px solid #e5e7eb}
+  .hero h1{font-family:"Aeonik Medium";font-weight:500;text-transform:capitalize}
+  .grid{display:grid;grid-template-columns:1.05fr .95fr}
+  @media (max-width:880px){.grid{grid-template-columns:1fr}}
+  .pane{padding:14px}
+  .label{font-family:"Aeonik Medium";font-weight:500;margin-bottom:6px;display:block;text-transform:capitalize}
+  input[type="number"], select{padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;width:100%}
+  .seg{display:flex;background:#f8fafc;border-radius:999px;padding:4px}
+  .seg button{flex:1;border:0;background:transparent;padding:8px 12px;border-radius:999px;cursor:pointer}
+  .seg button.active{background:#fff;border:1px solid #e5e7eb;color:#509E2E}
+  .item-pair{display:flex;gap:8px}
+  .item-pair input{flex:1}
+  .actions{display:flex;gap:8px;margin-top:12px}
+  .btn{padding:10px 12px;border-radius:8px;border:1px solid #e5e7eb;cursor:pointer;transition:background-color 150ms ease,filter 150ms ease,box-shadow 150ms ease}
+  .btn.primary{background:#509E2E;color:#fff;border-color:#407E25}
+  .btn:hover{filter:brightness(0.92)}
+  .btn.primary:hover{background:#407E25;border-color:#356218}
+  .btn:focus{outline:none;box-shadow:0 0 0 3px rgba(80,158,46,0.15)}
+  .muted{color:#64748b;font-size:0.9rem}
+  .label-desc{font-size:0.8rem;color:#94a3b8;margin-left:6px}
+  /* Branding & summary styles (match calculator) */
+  .section-label{font-family:"Aeonik Medium";font-weight:500;color:#334155;margin-bottom:8px;text-transform:capitalize}
+  .old-price{color:#94a3b8;text-decoration:line-through;font-size:1rem}
+  .new-price{color:var(--primary,#509E2E);font-weight:800;font-size:1.6rem}
+  /* larger primary total */
+  .new-price{font-size:1.9rem}
+  .badge{display:inline-block;background:#dcfce7;color:#065f46;border:1px solid #bbf7d0;padding:6px 10px;border-radius:999px;font-weight:700}
+  .breakdown{margin-top:10px;display:grid;gap:6px}
+  .row2{display:flex;justify-content:space-between}
+  .psf{display:block;font-size:.85rem;color:#94a3b8}
+  .carry-note{font-size:0.65rem;color:#9CA3AF;margin-right:6px;vertical-align:middle}
+  /* printable container styling */
+  #pdf-content{display:none;padding:24px;color:#0f172a}
+  .pdf-header{display:flex;justify-content:space-between;align-items:center}
+  .brand{color:#509E2E;font-weight:800;font-size:1.25rem}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  td,th{padding:6px;border:1px solid #eaeef0}
+  th{background:#f8fafc;text-align:left}
+  .right{text-align:right}
+  .keypoints{display:grid;grid-template-columns:1fr 1fr;gap:6px;list-style:disc;padding-left:18px;margin-top:6px}
+  .keypoints li{margin:4px 0;font-size:0.7rem;color:#94a3b8}
+  /* remove number input arrows for cleaner numeric entry */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+  }
+  input[type="number"]{
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="box">
+      <div class="hero">
+        <h1>See How Much You Could Save on Your Next Project</h1>
+        <p class="muted">Compare your current costs with HydroBlok and get an instant estimate.</p>
+      </div>
+      <div class="grid">
+        <div class="pane">
+          <p class="muted" style="margin-bottom:8px">Enter a few numbers below — we’ll calculate your savings and give you a downloadable quote you can share.</p>
+          <label class="label">Quote Mode</label>
+          <div class="seg" role="tablist">
+            <button id="mode-quick" class="active">Quick Quote</button>
+            <button id="mode-itemized">Itemized Quote</button>
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="label">Build type</label>
+            <div class="seg" role="tablist">
+              <button id="type-res" class="active">Residential</button>
+              <button id="type-multi">Multi-family</button>
+            </div>
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="label">Backer CI board thickness</label>
+            <select id="backer-thickness">
+              <option value="63.00" selected>1/2"</option>
+              <option value="63.00">5/8"</option>
+              <option value="98.00">1 1/8"</option>
+              <option value="130.00">2"</option>
+            </select>
+            <div class="muted">Based on a 4 x 8 board.</div>
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="label">Total wall area (SF)</label>
+            <input id="sf" type="number" min="0" step="0.00001" value="0" />
+          </div>
+
+          <div style="margin-top:10px">
+            <label class="label">Current Total Carrying costs (USD)</label>
+            <input id="carry-cost" type="number" min="0" step="0.00001" value="0" />
+          </div>
+
+          <div id="quick-section" style="margin-top:10px">
+            <label class="label">Current materials cost ($/SF)</label>
+            <input id="trad-mat-psf" type="number" min="0" step="0.00001" value="0" />
+            <label class="label" style="margin-top:8px">Current labor cost ($/SF)</label>
+            <input id="trad-lab-psf" type="number" min="0" step="0.00001" value="0" />
+          </div>
+
+          <div id="itemized-section" style="display:none;margin-top:10px">
+            <div class="muted">Itemized inputs</div>
+            <div style="margin-top:8px">
+              <label class="label">WRB</label>
+              <div class="item-pair"><input class="item-mat" id="mat-wrb" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-wrb" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">continuous insulation</label>
+              <div class="item-pair"><input class="item-mat" id="mat-eps" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-eps" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Metal Lath</label>
+              <div class="item-pair"><input class="item-mat" id="mat-wire" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-wire" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Fasteners</label>
+              <div class="item-pair"><input class="item-mat" id="mat-fasteners" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-fasteners" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Metal Trim <span class="label-desc">(J-Mold, Weep screed, corner bead)</span></label>
+              <div class="item-pair"><input class="item-mat" id="mat-trim" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-trim" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Base Coat</label>
+              <div class="item-pair"><input class="item-mat" id="mat-base" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-base" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Finish Coat</label>
+              <div class="item-pair"><input class="item-mat" id="mat-finish" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-finish" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Bldg Prep <span class="label-desc">(Tape/Film)</span></label>
+              <div class="item-pair"><input class="item-mat" id="mat-finish" placeholder="Mat $/SF" type="number" step="0.00001" /><input class="item-lab" id="lab-finish" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Mobilization</label>
+              <div class="item-pair"><input class="item-lab" id="lab-mobil" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+            <div style="margin-top:8px">
+              <label class="label">Cleanup</label>
+              <div class="item-pair"><input class="item-lab" id="lab-cleanup" placeholder="Lab $/SF" type="number" step="0.00001" /></div>
+            </div>
+          </div>
+
+          <div style="margin-top:8px">
+            <div class="section-label">Customer Information</div>
+            <div class="item-pair" style="gap:8px">
+              <input id="first-name" placeholder="First name (required)" style="padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;flex:1" />
+              <input id="last-name" placeholder="Last name (required)" style="padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;flex:1" />
+            </div>
+            <div style="margin-top:8px">
+              <input id="lead-email" type="email" placeholder="Email (required)" style="padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;width:100%" />
+            </div>
+            <div style="margin-top:8px">
+              <input id="lead-phone" placeholder="Phone" style="padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;width:100%" />
+            </div>
+            <div style="margin-top:8px">
+              <input id="lead-company" placeholder="Company (required)" style="padding:8px 10px;border-radius:8px;border:1px solid #e5e7eb;width:100%" />
+            </div>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+              <button id="submit-quote" class="btn primary">Submit</button>
+              <button class="btn" id="reset">Reset</button>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="section-label">Key Points</div>
+            <ul class="keypoints">
+              <li>Better resale value over time</li>
+              <li>Builders Insurance Savings</li>
+              <li>Carry Insurance Savings</li>
+              <li>Shorter Curing Times Between Coats</li>
+              <li>No Lath Inspections</li>
+              <li>De-risk labor inflation costs</li>
+              <li>Reduced Trash Haul Away</li>
+            </ul>
+          </div>
+
+          <div class="actions">
+            <button class="btn primary" id="create-pdf" style="display:none">Download PDF Detail</button>
+          </div>
+        </div>
+
+        <div class="pane" id="preview">
+          <div class="section-label">Your Estimated Cost Comparison</div>
+          <p class="muted">Based on industry benchmarks and your inputs.</p>
+          <div class="section-label">Traditional Methods:</div>
+          <div class="price-row" style="display:flex;align-items:center;gap:12px;">
+            <span class="old-price" id="old-total">$0.00</span>
+            <span class="psf" id="old-psf">$0.00/SF</span>
+          </div>
+
+          <div class="section-label" style="margin-top:12px">HydroBlok:</div>
+          <div class="price-row" style="display:flex;align-items:center;gap:12px;">
+            <div class="new-price" id="new-total">$0.00</div>
+            <span class="badge" id="pct">0.0% savings</span>
+            <span class="psf" id="new-psf">$0.00/SF</span>
+          </div>
+
+          <div class="breakdown" style="margin-top:10px">
+            <div class="row2"><span>Traditional Materials</span><strong id="old-mat">$0.00</strong></div>
+            <div class="row2"><span>Traditional Labor</span><strong id="old-lab">$0.00</strong></div>
+            <div class="row2"><span>HydroBlok Materials</span><strong id="new-mat">$0.00</strong></div>
+            <div class="row2"><span>HydroBlok labor</span><strong id="new-lab">$0.00</strong></div>
+            <div class="row2"><span>Traditional Carrying Cost</span><strong id="trad-carry">$0.00</strong></div>
+            <div class="row2"><span>Carrying Cost Savings</span>
+              <div style="display:flex;flex-direction:column;align-items:flex-end">
+                <strong id="carry-savings"></strong>
+                <span class="psf" id="carry-savings-psf"></span>
+              </div>
+            </div>
+            <div class="row2" style="border-top:1px solid #e5e7eb;padding-top:8px">
+              <span>Savings vs traditional</span>
+              <div style="display:flex;flex-direction:column;align-items:flex-end">
+                <strong id="delta">$0.00</strong>
+                <span class="psf" id="delta-psf">$0.00/SF</span>
+              </div>
+            </div>
+            <div style="margin-top:12px;display:flex;gap:8px;flex-direction:column;align-items:flex-start">
+              <button class="btn primary" id="create-pdf-right">Download PDF Quote</button>
+              <p class="muted" style="margin-top:6px;font-size:0.9rem">*Carry cost savings calculated with average time saved using Hydroblok compared to traditional systems.</p>
+              <p class="muted" style="margin-top:8px">Quote susceptible to change based on individual project requirements</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF printable container (populated at export time) -->
+  <div id="pdf-content"></div>
+
+<script>
+// HYDRO_ITEMS same as in calc.html
+const HYDRO_ITEMS = [
+  { name: 'Tyvek WRB', key: 'wrb', mat_psf: 0.18, lab_psf: 0.25 },
+  { name: 'Backer CI (R-5)', key: 'eps', mat_psf: 2.69, lab_psf: 0.50 },
+  { name: 'Fasteners', key: 'fasteners', mat_psf: 0.17, lab_psf: 0.15 },
+  { name: 'Washers', key: 'washer', mat_psf: 0.15, lab_psf: 0.10 },
+  { name: 'Metal Trim', key: 'trim', mat_psf: 0.75, lab_psf: 0.25 },
+  { name: 'HB Base', key: 'base', mat_psf: 0.33, lab_psf: 1.00 },
+  { name: 'Stucco Mesh', key: 'mesh', mat_psf: 0.19, lab_psf: 0.15 },
+  { name: 'Acrylic Finish', key: 'finish', mat_psf: 0.58, lab_psf: 1.00 },
+  { name: 'Bldg Prep', key: 'prep', mat_psf: 0.35, lab_psf: 0.20 },
+  { name: 'Mobilization', key: 'mobil', mat_psf: 0.00, lab_psf: 0.05 },
+  { name: 'Cleanup', key: 'cleanup', mat_psf: 0.00, lab_psf: 0.05 }
+];
+
+// Inline logo support: embedded small logo (base64)
+const LOGO_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAMgAAAAoCAYAAAC7HLUcAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAE0GlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLyc+CjxyZGY6UkRGIHhtbG5zOnJkZj0naHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyc+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczpBdHRyaWI9J2h0dHA6Ly9ucy5hdHRyaWJ1dGlvbi5jb20vYWRzLzEuMC8nPgogIDxBdHRyaWI6QWRzPgogICA8cmRmOlNlcT4KICAgIDxyZGY6bGkgcmRmOnBhcnNlVHlwZT0nUmVzb3VyY2UnPgogICAgIDxBdHRyaWI6Q3JlYXRlZD4yMDI1LTEyLTE1PC9BdHRyaWI6Q3JlYXRlZD4KICAgICA8QXR0cmliOkV4dElkPmQ2YmE1MmE0LWVkMjMtNGM2Yi05ZWEzLWExYzc5N2E2M2IwNjwvQXR0cmliOkV4dElkPgogICAgIDxBdHRyaWI6RmJJZD41MjUyNjU5MTQxNzk1ODA8L0F0dHJpYjpGYklkPgogICAgIDxBdHRyaWI6VG91Y2hUeXBlPjI8L0F0dHJpYjpUb3VjaFR5cGU+CiAgICA8L3JkZjpsaT4KICAgPC9yZGY6U2VxPgogIDwvQXR0cmliOkFkcz4KIDwvcmRmOkRlc2NyaXB0aW9uPgoKIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PScnCiAgeG1sbnM6ZGM9J2h0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvJz4KICA8ZGM6dGl0bGU+CiAgIDxyZGY6QWx0PgogICAgPHJkZjpsaSB4bWw6bGFuZz0neC1kZWZhdWx0Jz5VbnRpdGxlZCBkZXNpZ24gLSAxPC9yZGY6bGk+CiAgIDwvcmRmOkFsdD4KICA8L2RjOnRpdGxlPgogPC9yZGY6RGVzY3JpcHRpb24+CgogPHJkZjpEZXNjcmlwdGlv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";
+const LOGO_PNG_MIME = 'image/png';
+
+const RATES = { new: { mat_psf: HYDRO_ITEMS.reduce((s,it)=>s+(it.mat_psf||0),0), lab_psf: HYDRO_ITEMS.reduce((s,it)=>s+(it.lab_psf||0),0) }};
+RATES.new.inst_psf = RATES.new.mat_psf + RATES.new.lab_psf;
+
+function fmtUSD(x){return new Intl.NumberFormat(undefined,{style:'currency',currency:'USD'}).format(x)}
+
+// Elements
+const sfEl = document.getElementById('sf');
+const carryEl = document.getElementById('carry-cost');
+const tradMatEl = document.getElementById('trad-mat-psf');
+const tradLabEl = document.getElementById('trad-lab-psf');
+const createPdfBtn = document.getElementById('create-pdf');
+const backerSelect = document.getElementById('backer-thickness');
+
+// Mode toggles
+const modeQuickBtn = document.getElementById('mode-quick');
+const modeItemBtn = document.getElementById('mode-itemized');
+let quoteMode = 'quick';
+modeQuickBtn.addEventListener('click', ()=>{quoteMode='quick';modeQuickBtn.classList.add('active');modeItemBtn.classList.remove('active');document.getElementById('quick-section').style.display='';document.getElementById('itemized-section').style.display='none';});
+modeItemBtn.addEventListener('click', ()=>{quoteMode='itemized';modeItemBtn.classList.add('active');modeQuickBtn.classList.remove('active');document.getElementById('quick-section').style.display='none';document.getElementById('itemized-section').style.display='';});
+
+// Build type buttons
+const typeResBtn = document.getElementById('type-res');
+const typeMultiBtn = document.getElementById('type-multi');
+let buildType = 'res';
+typeResBtn.addEventListener('click', ()=>{buildType='res';typeResBtn.classList.add('active');typeMultiBtn.classList.remove('active')});
+typeMultiBtn.addEventListener('click', ()=>{buildType='multi';typeMultiBtn.classList.add('active');typeResBtn.classList.remove('active')});
+// ensure preview updates when build type changes
+// preview updates are triggered only by the Submit button now
+
+function updateBacker(){
+  const pricePerBoard = Number(backerSelect.value || 0);
+  const pricePerSF = pricePerBoard / 32;
+  const eps = HYDRO_ITEMS.find(i=>i.key==='eps');
+  if (eps) eps.mat_psf = pricePerSF;
+  RATES.new.mat_psf = HYDRO_ITEMS.reduce((s,it)=>s+(it.mat_psf||0),0);
+  RATES.new.lab_psf = HYDRO_ITEMS.reduce((s,it)=>s+(it.lab_psf||0),0);
+  RATES.new.inst_psf = RATES.new.mat_psf + RATES.new.lab_psf;
+}
+backerSelect.addEventListener('change', ()=>{});
+updateBacker();
+
+function computeTotals(){
+  let sf = Math.max(0, Number(sfEl.value || 0));
+  let carry = Math.max(0, Number(carryEl.value || 0));
+  const carryPct = buildType === 'res' ? 0.18 : 0.15;
+  let tradMat = 0, tradLab = 0;
+  if (quoteMode === 'quick'){
+    tradMat = Math.max(0, Number(tradMatEl.value || 0));
+    tradLab = Math.max(0, Number(tradLabEl.value || 0));
+  } else {
+    const items = [
+      { matId:'mat-wrb', labId:'lab-wrb' },
+      { matId:'mat-eps', labId:'lab-eps' },
+      { matId:'mat-wire', labId:'lab-wire' },
+      { matId:'mat-fasteners', labId:'lab-fasteners' },
+      { matId:'mat-trim', labId:'lab-trim' },
+      { matId:'mat-base', labId:'lab-base' },
+      { matId:'mat-finish', labId:'lab-finish' },
+      { matId:null, labId:'lab-prep' },
+      { matId:null, labId:'lab-mobil' },
+      { matId:null, labId:'lab-cleanup' }
+    ];
+    tradMat = items.reduce((s,it)=>{ if (!it.matId) return s; const el=document.getElementById(it.matId); let v=el?Number(el.value||0):0; return s + (isNaN(v)||v<0?0:v)},0);
+    tradLab = items.reduce((s,it)=>{ if (!it.labId) return s; const el=document.getElementById(it.labId); let v=el?Number(el.value||0):0; return s + (isNaN(v)||v<0?0:v)},0);
+  }
+  const oldMatTot = tradMat * sf; const oldLabTot = tradLab * sf; const oldBase = (tradMat + tradLab) * sf; const oldTot = oldBase + carry;
+  const newMatTot = RATES.new.mat_psf * sf; const newLabTot = RATES.new.lab_psf * sf; const newBase = RATES.new.inst_psf * sf; const carryDiscounted = carry * (1 - (buildType === 'res' ? 0.18 : 0.15)); const newTot = newBase + carryDiscounted;
+  const delta = Math.max(0, oldTot - newTot); const pct = oldTot>0?((oldTot-newTot)/oldTot)*100:0;
+  return { sf, carry, tradMat, tradLab, oldMatTot, oldLabTot, oldBase, oldTot, newMatTot, newLabTot, newBase, carryDiscounted, newTot, delta, pct };
+}
+
+function renderPreview(){
+  const t = computeTotals();
+  document.getElementById('old-mat').textContent = fmtUSD(t.oldMatTot);
+  document.getElementById('old-lab').textContent = fmtUSD(t.oldLabTot);
+  document.getElementById('new-mat').textContent = fmtUSD(t.newMatTot);
+  document.getElementById('new-lab').textContent = fmtUSD(t.newLabTot);
+  const discPct = (buildType==='res'?18:15);
+  document.getElementById('new-total').textContent = fmtUSD(t.newTot);
+  document.getElementById('new-psf').textContent = `${fmtUSD(t.newTot/(t.sf>0?t.sf:1))}/SF`;
+  // traditional carry cost (user input)
+  const tradCarryEl = document.getElementById('trad-carry'); if (tradCarryEl) tradCarryEl.textContent = fmtUSD(t.carry);
+  // carrying cost savings (show as negative number to indicate savings)
+  const carrySavings = -Math.max(0, t.carry - t.carryDiscounted);
+  const carrySavEl = document.getElementById('carry-savings'); if (carrySavEl) carrySavEl.innerHTML = `<span class="carry-note">*savings ${discPct}%</span>${fmtUSD(carrySavings)}`;
+  const carrySavPsfEl = document.getElementById('carry-savings-psf'); if (carrySavPsfEl) carrySavPsfEl.textContent = `${fmtUSD(carrySavings/(t.sf>0?t.sf:1))}/SF`;
+  // also update extra summary fields
+  updateSummaryExtras();
+}
+ 
+ // update additional preview fields (old total, pct, old-psf)
+ function updateSummaryExtras(){
+   const t = computeTotals();
+   const oldPerSF = t.sf > 0 ? (t.oldTot / t.sf) : 0;
+   const newPerSF = t.sf > 0 ? (t.newTot / t.sf) : 0;
+   document.getElementById('old-total').textContent = fmtUSD(t.oldTot);
+   document.getElementById('old-psf').textContent = `${fmtUSD(oldPerSF)}/SF`;
+   document.getElementById('old-psf').setAttribute('title', 'Traditional cost per SF');
+   document.getElementById('pct').textContent = `${t.pct.toFixed(1)}% savings`;
+  // update summary delta (savings vs traditional)
+  const deltaEl = document.getElementById('delta'); if (deltaEl) deltaEl.textContent = fmtUSD(t.delta);
+  const deltaPsfEl = document.getElementById('delta-psf'); if (deltaPsfEl) deltaPsfEl.textContent = `${fmtUSD(t.sf>0? (t.delta / t.sf) : 0)}/SF`;
+ }
+
+// Wire Submit button: validate required customer fields, then apply inputs and refresh calculations
+const submitBtn = document.getElementById('submit-quote');
+if (submitBtn) submitBtn.addEventListener('click', ()=>{
+  const first = (document.getElementById('first-name')||{}).value.trim();
+  const last = (document.getElementById('last-name')||{}).value.trim();
+  const email = (document.getElementById('lead-email')||{}).value.trim();
+  const company = (document.getElementById('lead-company')||{}).value.trim();
+  const missing = [];
+  if (!first) missing.push('First name');
+  if (!last) missing.push('Last name');
+  if (!email) missing.push('Email');
+  if (!company) missing.push('Company');
+  if (missing.length){ alert('Please complete required fields: ' + missing.join(', ')); return; }
+  // basic email format check
+  const emailEl = document.getElementById('lead-email');
+  const emailVal = emailEl?emailEl.value.trim():'';
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRe.test(emailVal)){
+    alert('Please enter a valid email address.');
+    if (emailEl) emailEl.focus();
+    return;
+  }
+  updateBacker(); renderPreview();
+});
+
+// Reset (clears inputs but does not recalc until Submit is clicked)
+document.getElementById('reset').addEventListener('click', ()=>{ document.querySelectorAll('input').forEach(i=>i.value=''); document.getElementById('sf').value=0; document.getElementById('carry-cost').value=0; const backer = document.getElementById('backer-thickness'); if (backer) backer.selectedIndex = 0; });
+
+// wire right-side PDF button
+const createPdfRightBtn = document.getElementById('create-pdf-right');
+if (createPdfRightBtn) {
+  createPdfRightBtn.addEventListener('click', ()=>{ if (createPdfBtn) createPdfBtn.click(); });
+}
+
+// (compact one-page option removed)
+
+// Build printable HTML (mirrors XLSX content)
+function buildPrintableHtml(){
+  const t = computeTotals();
+  // ensure eps label reflects thickness
+  const eps = HYDRO_ITEMS.find(i=>i.key==='eps');
+  if (eps){ const label = backerSelect.options[backerSelect.selectedIndex].text; eps.name = `Backer CI (${label})`; }
+
+  const userItems = [
+    { name: 'WRB', matId: 'mat-wrb', labId: 'lab-wrb' },
+    { name: 'continuous insulation', matId: 'mat-eps', labId: 'lab-eps' },
+    { name: 'Metal Lath', matId: 'mat-wire', labId: 'lab-wire' },
+    { name: 'Fasteners', matId: 'mat-fasteners', labId: 'lab-fasteners' },
+    { name: 'Metal Trim', matId: 'mat-trim', labId: 'lab-trim' },
+    { name: 'Base Coat', matId: 'mat-base', labId: 'lab-base' },
+    { name: 'Finish Coat', matId: 'mat-finish', labId: 'lab-finish' },
+    { name: 'Bldg Prep', matId: null, labId: 'lab-prep' },
+    { name: 'Mobilization', matId: null, labId: 'lab-mobil' },
+    { name: 'Cleanup', matId: null, labId: 'lab-cleanup' }
+  ];
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
+  const quoteNum = 'QB-' + now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0');
+
+  // capture customer info from the form (if provided)
+  const custFirst = (document.getElementById('first-name')||{}).value || '';
+  const custLast = (document.getElementById('last-name')||{}).value || '';
+  const custEmail = (document.getElementById('lead-email')||{}).value || '';
+  const custPhone = (document.getElementById('lead-phone')||{}).value || '';
+  const custCompany = (document.getElementById('lead-company')||{}).value || '';
+
+  let html = '';
+  html += `<style>
+    html,body{margin:0;padding:0}
+    .pdf-wrapper{padding:12px;font-family:"Aeonik Regular",Arial,Helvetica,sans-serif;color:#0f172a}
+    .pdf-header{display:flex;justify-content:space-between;align-items:center}
+    .brand{color:#509E2E;font-weight:800;font-size:20px}
+    .logo-img{height:48px;object-fit:contain}
+    .muted{color:#64748b}
+    .pdf-two-col{display:flex;gap:18px}
+    .pdf-col{flex:1;min-width:0}
+    h3{margin:6px 0; font-family:"Aeonik Medium"; font-weight:500;text-transform:capitalize}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{padding:6px;border:1px solid #eaeef0;font-size:11pt}
+    th{background:#f8fafc;text-align:left}
+    .right{text-align:right}
+    .badge{display:inline-block;background:#dcfce7;color:#065f46;border:1px solid #bbf7d0;padding:4px 8px;border-radius:999px;font-weight:700}
+    .new-price{color:#509E2E;font-weight:800;font-size:22px}
+  </style>`;
+
+  html += '<div class="pdf-wrapper">';
+  const logoHtml = LOGO_PNG_BASE64 && LOGO_PNG_BASE64.length > 0
+    ? '<img class="logo-img" src="data:' + LOGO_PNG_MIME + ';base64,' + LOGO_PNG_BASE64 + '" alt="HydroBlok logo">'
+    : '<div class="brand">HydroBlok</div>';
+  html += '<div class="pdf-header"><div>' + logoHtml + '</div><div style="text-align:right"><div class="muted">' + dateStr + '</div><div><span class="muted">Quote:</span>&nbsp;<strong>' + quoteNum + '</strong></div></div></div>';
+  html += `<p class="muted" style="margin-top:6px">Quote susceptible to change based on individual project requirements</p>`;
+  // customer/contact info
+  html += `<div style="margin-top:8px;padding:8px 10px;border:1px solid #eef2f6;border-radius:8px">`;
+  html += `<div><strong>Customer:</strong> ${custFirst} ${custLast}</div>`;
+  html += `<div><strong>Company:</strong> ${custCompany}</div>`;
+  html += `<div><strong>Email:</strong> ${custEmail}</div>`;
+  if (custPhone && custPhone.length>0) html += `<div><strong>Phone:</strong> ${custPhone}</div>`;
+  html += `</div>`;
+
+  let left = '';
+  left += '<h3>Job Details</h3>';
+  left += '<table><tbody>';
+  left += `<tr><td>Total Wall Area (SF)</td><td class="right">${t.sf}</td></tr>`;
+  left += `<tr><td>Projected Carry Costs</td><td class="right">${fmtUSD(t.carry)}</td></tr>`;
+  left += `<tr><td>Carry Cost Savings Rate</td><td class="right">${buildType==='res'? '*18%':'*15%'}</td></tr>`;
+  left += `<tr><td>Build Type</td><td class="right">${buildType==='res'?'Residential':'Multi-family'}</td></tr>`;
+  left += `<tr><td>Quote Mode</td><td class="right">${quoteMode==='quick'?'Quick Quote':'Itemized Quote'}</td></tr>`;
+  left += '</tbody></table>';
+
+  left += '<h3>Traditional Method Pricing</h3>';
+  left += '<table><thead><tr><th>Item</th><th class="right">Value</th></tr></thead><tbody>';
+  left += `<tr><td>Materials per SF</td><td class="right">${fmtUSD(t.tradMat)}</td></tr>`;
+  left += `<tr><td>Labor per SF</td><td class="right">${fmtUSD(t.tradLab)}</td></tr>`;
+  left += `<tr><td>Total Cost per SF</td><td class="right">${fmtUSD(t.tradMat + t.tradLab)}</td></tr>`;
+  left += `<tr><td>Materials Total (${t.sf} SF)</td><td class="right">${fmtUSD(t.oldMatTot)}</td></tr>`;
+  left += `<tr><td>Labor Total (${t.sf} SF)</td><td class="right">${fmtUSD(t.oldLabTot)}</td></tr>`;
+  left += `<tr><td>Installation Base Cost</td><td class="right">${fmtUSD(t.oldBase)}</td></tr>`;
+  left += `<tr><td>Carry Costs</td><td class="right">${fmtUSD(t.carry)}</td></tr>`;
+  left += `<tr><th>TRADITIONAL TOTAL</th><th class="right">${fmtUSD(t.oldTot)}</th></tr>`;
+  left += `<tr><td>Traditional Cost per SF</td><td class="right">${fmtUSD(t.oldTot/(t.sf>0?t.sf:1))}</td></tr>`;
+  left += '</tbody></table>';
+
+  left += '<h3>HydroBlok Pricing</h3>';
+  left += '<table><thead><tr><th>Item</th><th class="right">Value</th></tr></thead><tbody>';
+  left += `<tr><td>Materials per SF</td><td class="right">${fmtUSD(RATES.new.mat_psf)}</td></tr>`;
+  left += `<tr><td>Labor per SF</td><td class="right">${fmtUSD(RATES.new.lab_psf)}</td></tr>`;
+  left += `<tr><td>Total Cost per SF</td><td class="right">${fmtUSD(RATES.new.inst_psf)}</td></tr>`;
+  left += `<tr><td>Materials Total (${t.sf} SF)</td><td class="right">${fmtUSD(t.newMatTot)}</td></tr>`;
+  left += `<tr><td>Labor Total (${t.sf} SF)</td><td class="right">${fmtUSD(t.newLabTot)}</td></tr>`;
+  left += `<tr><td>Installation Base Cost</td><td class="right">${fmtUSD(t.newBase)}</td></tr>`;
+  left += `<tr><td>*Carry Costs (After Savings)</td><td class="right">${fmtUSD(t.carryDiscounted)}</td></tr>`;
+  left += `<tr><th>HYDROBLOK TOTAL</th><th class="right">${fmtUSD(t.newTot)}</th></tr>`;
+  left += `<tr><td>HydroBlok Cost per SF</td><td class="right">${fmtUSD(t.newTot/(t.sf>0?t.sf:1))}</td></tr>`;
+  left += '</tbody></table>';
+
+  left += '<h3>Cost Comparison</h3>';
+  left += '<table><tbody>';
+  left += `<tr><td>Traditional Total Cost</td><td class="right">${fmtUSD(t.oldTot)}</td></tr>`;
+  left += `<tr><td>HydroBlok Total Cost</td><td class="right">${fmtUSD(t.newTot)}</td></tr>`;
+  left += `<tr><th>TOTAL SAVINGS</th><th class="right">${fmtUSD(t.delta)}</th></tr>`;
+  left += `<tr><td>Savings Percentage</td><td class="right">${t.pct.toFixed(1)}%</td></tr>`;
+  left += '</tbody></table>';
+
+  let right = '';
+  if (quoteMode === 'itemized'){
+    right += '<h3>Itemized: Provided by User</h3>';
+    right += '<table><thead><tr><th>Line Item</th><th class="right">Mat $/SF</th><th class="right">Lab $/SF</th></tr></thead><tbody>';
+    userItems.forEach(it=>{
+      const mat = it.matId?document.getElementById(it.matId).value:'';
+      const lab = it.labId?document.getElementById(it.labId).value:'';
+      right += `<tr><td>${it.name}</td><td class="right">${mat!==''?fmtUSD(Number(mat)):''}</td><td class="right">${lab!==''?fmtUSD(Number(lab)):''}</td></tr>`;
+    });
+    right += '</tbody></table>';
+  }
+
+  right += '<h3>HydroBlok Itemized</h3>';
+  right += '<table><thead><tr><th>Line Item</th><th class="right">Mat $/SF</th><th class="right">Lab $/SF</th></tr></thead><tbody>';
+  HYDRO_ITEMS.forEach(it=>{
+    right += `<tr><td>${it.name}</td><td class="right">${typeof it.mat_psf==='number'?fmtUSD(it.mat_psf):''}</td><td class="right">${typeof it.lab_psf==='number'?fmtUSD(it.lab_psf):''}</td></tr>`;
+  });
+  right += '</tbody></table>';
+
+  right += '<h3>Advantages</h3>';
+  right += '<ul>';
+  right += '<li>Better resale value over time</li>';
+  right += '<li>Builders insurance savings</li>';
+  right += '<li>No lath inspections required</li>';
+  right += '<li>De-risk labor inflation costs</li>';
+  right += '<li>Shorter curing times between coats</li>';
+  right += '<li>Reduced trash haul away and project costs</li>';
+  right += '<li>Improved durability and weather resistance</li>';
+  right += '</ul>';
+
+  html += '<div class="pdf-two-col">';
+  html += `<div class="pdf-col">${left}</div>`;
+  html += `<div class="pdf-col">${right}</div>`;
+  html += '</div>';
+
+  html += '<p style="margin-top:8px;color:#64748b;font-size:10px">*Carry cost Savings Calculated with average time saved using Hydroblok compared to traditional systems.</p>';
+  html += '<p style="margin-top:12px;color:#64748b">Generated by Instant Quote Calculator</p>';
+  html += '</div>';
+  return html;
+}
+
+// PDF export handler
+createPdfBtn.addEventListener('click', async ()=>{
+  try {
+    const t = computeTotals();
+    if (t.oldTot === 0 && t.newTot === 0){ alert('Cannot export: quote totals are zero. Enter inputs and calculate before exporting.'); return; }
+    const html = buildPrintableHtml();
+    const container = document.getElementById('pdf-content');
+    container.innerHTML = html;
+    // Make sure container is visible and has a printable width so html2pdf can capture it
+    container.style.display = 'block';
+    container.style.maxWidth = '760px';
+    container.style.margin = '0 auto';
+    container.style.background = '#ffffff';
+    container.style.padding = '18px';
+    container.style.boxSizing = 'border-box';
+    // scroll into view to ensure rendering in some browsers
+    try { container.scrollIntoView(); } catch(e){}
+    // tiny delay to allow browser to layout injected HTML
+    await new Promise(res => setTimeout(res, 200));
+    console.log('PDF container HTML length:', container.innerHTML.length);
+    if (!container.innerHTML || container.innerHTML.trim().length === 0) { alert('PDF content empty â€” aborting export.'); container.style.display='none'; return; }
+
+    const now = new Date();
+    // build a filename-safe name from customer first/last if present
+    const first = (document.getElementById('first-name')||{}).value.trim();
+    const last = (document.getElementById('last-name')||{}).value.trim();
+    function sanitizeForFilename(s){ return s.replace(/[^a-zA-Z0-9-_]/g,'_').replace(/_+/g,'_').substring(0,40) }
+    const namePart = (first || last) ? sanitizeForFilename((first + '_' + last).replace(/^_+|_+$/g,'')) : 'QB';
+    const quoteNum = namePart + '-' + now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0');
+    const sf = Math.max(0, Number(sfEl.value || 0));
+    const sfStr = Number.isInteger(sf) ? String(sf) : String(sf).replace('.', '_');
+    const filename = 'HydroBlok-Quote-' + sfStr + 'SF-' + quoteNum + '.pdf';
+
+    // Prepare lead payload helper
+    async function sendLeadToZapier(payload){
+      try{
+        const WEBHOOK = 'https://hooks.zapier.com/hooks/catch/25738213/uahtlc5/';
+        // Send as form-encoded to avoid CORS preflight stripping the body in some browsers
+        const params = new URLSearchParams();
+        Object.keys(payload||{}).forEach(k=>{
+          const v = payload[k]===undefined||payload[k]===null? '': String(payload[k]);
+          params.append(k, v);
+        });
+        const resp = await fetch(WEBHOOK, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: params.toString()
+        });
+        console.log('Zapier POST status:', resp.status);
+        try{ const txt = await resp.text(); console.log('Zapier response body:', txt); }catch(e){}
+      }catch(e){ console.warn('Zapier lead post failed', e); }
+    }
+
+    // Render container to canvas and scale to a single PDF page (two-column printable layout)
+    try {
+      const canvas = await html2canvas(container, { scale: 2, useCORS: true });
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'portrait' });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 12;
+      const availW = pageWidth - margin * 2;
+      const availH = pageHeight - margin * 2;
+      const pxPerPt = canvas.width / availW;
+      const imgHeightPt = canvas.height / pxPerPt;
+      let drawW = availW;
+      let drawH = imgHeightPt;
+      // scale down if needed to fit a single page
+      if (imgHeightPt > availH) {
+        const scale = availH / imgHeightPt;
+        drawW = availW * scale;
+        drawH = availH;
+      }
+      const x = margin + ((availW - drawW) / 2);
+      const y = margin + ((availH - drawH) / 2);
+      pdf.addImage(imgData, 'JPEG', x, y, drawW, drawH);
+      pdf.save(filename);
+      // send lead data to Zapier (best-effort) — only required fields
+      try{
+        const first = (document.getElementById('first-name')||{}).value || '';
+        const last = (document.getElementById('last-name')||{}).value || '';
+        const email = (document.getElementById('lead-email')||{}).value || '';
+        const company = (document.getElementById('lead-company')||{}).value || '';
+        const phone = (document.getElementById('lead-phone')||{}).value || '';
+        const tSend = t;
+        const backerEl = document.getElementById('backer-thickness');
+        const board = backerEl && backerEl.selectedIndex>=0 ? backerEl.options[backerEl.selectedIndex].text : '';
+        const payload = {
+          first_name: first,
+          last_name: last,
+          email: email,
+          phone: phone,
+          company: company,
+          total_sq_ft: tSend.sf,
+          datetime: new Date().toISOString(),
+          board_thickness: board
+        };
+        await sendLeadToZapier(payload);
+      }catch(e){ console.warn('sendLead error', e); }
+    } catch(errCanvas){
+      console.error('canvas->PDF error', errCanvas);
+      // fallback to html2pdf if canvas approach fails
+      const opt = {
+        margin: 12,
+        filename: filename,
+        image: { type: 'jpeg', quality: 0.92 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'pt', format: 'letter', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      };
+      await html2pdf().set(opt).from(container).save();
+      // send lead data to Zapier (best-effort) after fallback save — only required fields
+      try{
+        const first = (document.getElementById('first-name')||{}).value || '';
+        const last = (document.getElementById('last-name')||{}).value || '';
+        const email = (document.getElementById('lead-email')||{}).value || '';
+        const company = (document.getElementById('lead-company')||{}).value || '';
+        const phone = (document.getElementById('lead-phone')||{}).value || '';
+        const tSend = t;
+        const backerEl = document.getElementById('backer-thickness');
+        const board = backerEl && backerEl.selectedIndex>=0 ? backerEl.options[backerEl.selectedIndex].text : '';
+        const payload = {
+          first_name: first,
+          last_name: last,
+          email: email,
+          phone: phone,
+          company: company,
+          total_sq_ft: tSend.sf,
+          datetime: new Date().toISOString(),
+          board_thickness: board
+        };
+        await sendLeadToZapier(payload);
+      }catch(e){ console.warn('sendLead error', e); }
+    }
+    // cleanup
+    container.style.display = 'none';
+    container.innerHTML = '';
+
+    // cleanup (for success path above canvas->PDF already saved)
+    container.style.display = 'none';
+    container.innerHTML = '';
+  } catch(e){ console.error('PDF export error', e); alert('Error generating PDF: '+ (e && e.message ? e.message : e)); }
+});
+
+// initial render
+renderPreview();
+</script>
+</body>
+</html>
